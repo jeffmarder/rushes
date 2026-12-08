@@ -14,33 +14,11 @@ line in its instructions: run commands on the VM as `rushes run 'ssh -tq vm ...'
 `RUSHES_SESSION` set to where the recording goes. Or it writes a test script that runs inside
 the VM, as in [A headless VM](#a-headless-vm).
 
-![A rendered frame: a header with the title and step, the terminal after three commands, one of
-them a question rushes answered, and the test's two checks in the bottom bar](docs/take.jpg)
-
-That frame is the last of a ten-second video, recorded and rendered like this:
-
-```sh
-mkdir -p demo/build demo/src && cd demo
-echo old >notes.txt && touch README.md src/main.c && printf '#!/bin/sh\n' >run.sh && chmod +x run.sh
-
-export RUSHES_SESSION=~/rushes/take
-rushes event title text='rushes · a short take'
-rushes event caption text='Remove the old notes: rm asks first, and rushes types the answer.' step='1 · tidy up'
-rushes run --size 100x22 'ls --color'
-rushes run --size 100x22 'rm -i notes.txt' 'rm: remove' y    # types y when rm asks
-rushes run --size 100x22 'ls --color'
-rushes event check text='notes.txt is gone' ok:=true
-rushes event check text='build/ and src/ are kept' ok:=true
-
-rushes render --keep-frames ~/rushes/take    # take.mp4 in it; the frame is the last in its frames/
-```
-
-A longer take, 52 seconds: a Gentoo VM updating atomically via emerge. It was recorded inside the VM, across
+An example, 52 seconds: a Gentoo VM updating atomically via emerge. It was recorded inside the VM, across
 three boots: each reboot is a pause the video cuts short, and the checks and captions run along the bottom.
 [A headless VM](#a-headless-vm) shows how it was run.
 
-[![A frame of the video: emerge installing a package into a staged copy of the system, and
-the check that it was staged](docs/rushes-poster.jpg)](docs/rushes.mp4)
+https://github.com/user-attachments/assets/132ccecc-e3f5-4ac9-bf95-f0af64a29bff
 
 ## Install
 
