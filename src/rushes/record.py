@@ -2,14 +2,14 @@
 
 The command runs in a pseudo-terminal of a fixed size, so it behaves as it does for a person at
 a terminal (programs that check isatty() ask their questions). When it stops at a PROMPT (the
-line it is on holds PROMPT, and nothing more is printed for SETTLE seconds), ANSWER and a newline
-are typed: only when asked, never ahead (sudo can run a command in a terminal of its own, and
-text typed before the command asks doesn't reach it), and never for PROMPT's text in a line that
-was printed and ended, such as a file's contents or a changelog. Everything it prints
-goes to stdout as it arrives, with plain line ends (a terminal ends lines with CR LF; stdout gets
-LF, so grep -x works on it). With a session, the prompt line, the output and the answers are
-appended to the session's terminal recording, with a "cmd" event before and an "exit" event
-after.
+line it is on holds PROMPT, or PROMPT spans lines and ends on it, and nothing more is printed for
+SETTLE seconds), ANSWER and a newline are typed: only when asked, never ahead (sudo can run a
+command in a terminal of its own, and text typed before the command asks doesn't reach it), and
+never for PROMPT's text in lines that were printed and ended, such as a file's contents or a
+changelog. Everything it prints goes to stdout as it arrives, with plain line ends (a terminal
+ends lines with CR LF; stdout gets LF, so grep -x works on it). With a session, the prompt line,
+the output and the answers are appended to the session's terminal recording, with a "cmd" event
+before and an "exit" event after.
 
 Only the standard library: this runs inside the machines being recorded.
 """
@@ -61,7 +61,7 @@ def run(command, answers=(), user=None, show=None, prompt=None, session=None, na
 
     wanted = [(p.encode(), a.encode() + b"\n") for p, a in answers]
     start = last = time.monotonic()
-    line, killed = b"", None             # line: what the terminal's current line holds so far
+    recent, killed = b"", None           # recent: the output since the last answer (its end)
     plain = LineEnds(out)
     while True:
         now = time.monotonic()
@@ -72,7 +72,7 @@ def run(command, answers=(), user=None, show=None, prompt=None, session=None, na
         if killed:
             os.killpg(pid, signal.SIGKILL)
             break
-        asked = [(line.rfind(p), p, a) for p, a in wanted if p in line]
+        asked = waiting_on(recent, wanted)
         ready, _, _ = select.select([fd], [], [], SETTLE if asked else 1)
         if not ready:
             if asked and time.monotonic() - last >= SETTLE:
@@ -80,7 +80,7 @@ def run(command, answers=(), user=None, show=None, prompt=None, session=None, na
                 os.write(fd, a)
                 if ts:
                     ts.write(a, "I")
-                line = b""
+                recent = b""
             continue
         try:
             data = os.read(fd, 65536)
@@ -92,8 +92,7 @@ def run(command, answers=(), user=None, show=None, prompt=None, session=None, na
         plain.write(data)
         if ts:
             ts.write(data)
-        line = (line + data)[-4096:]
-        line = line[line.rfind(b"\n") + 1:]
+        recent = (recent + data)[-4096:]
 
     if killed:
         message = f"\r\n[rushes: {killed}; killed]\r\n".encode()
@@ -112,6 +111,19 @@ def run(command, answers=(), user=None, show=None, prompt=None, session=None, na
         sessions.emit(session, "exit", status=status, terminal=name, **({"killed": killed} if killed else {}))
     return status
 
+
+
+def waiting_on(recent, wanted):
+    """(end, PROMPT, ANSWER) for each wanted PROMPT whose text ends on the line the terminal is on:
+    a PROMPT on that line, or one of several lines ending there (an item, then the question about
+    it). A PROMPT only in lines printed and ended doesn't count."""
+    on = recent.rfind(b"\n") + 1           # where the line the terminal is on begins
+    found = []
+    for p, a in wanted:
+        at = recent.rfind(p)
+        if at >= 0 and at + len(p) > on:
+            found.append((at + len(p), p, a))
+    return found
 
 
 class LineEnds:

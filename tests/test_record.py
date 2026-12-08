@@ -124,6 +124,15 @@ def test_text_like_a_prompt_in_printed_lines_is_not_answered():
     assert out.getvalue().splitlines()[-1] == b"got:n"
 
 
+def test_a_prompt_of_several_lines_ends_on_the_line_it_waits_on():
+    """The same question about two items: each prompt names its item on the line above."""
+    out = io.BytesIO()
+    run('printf "figlet  keep? (quoted)\\n"; for i in figlet jq; do printf "%s\\n  keep? " $i; read a; echo "$i:$a"; done',
+        [("figlet\r\n  keep? ", "s"), ("jq\r\n  keep? ", "u")], out=out, idle=5)
+    lines = out.getvalue().splitlines()
+    assert b"figlet:s" in lines and b"jq:u" in lines
+
+
 def test_a_session_is_private(tmp_path):
     session = tmp_path / "take"
     run("echo hi", session=session, out=io.BytesIO())
